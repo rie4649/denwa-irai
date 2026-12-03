@@ -1066,7 +1066,7 @@
 <script src="https://rie4649.github.io/sekine-store/sekine-auth.js?v=1"></script>
 <script>
 /* ===== Firebase読み取り節約(通信の自動休止・再開) 2026-10 =====
-   ・画面が見えていない(別タブ・最小化・スマホのスリープ)状態が5分続いたら、リアルタイム監視を止めます
+   ・画面が見えていない(別タブ・最小化・スマホのスリープ)状態が30分続いたら、リアルタイム監視を止めます
      → 画面に戻ると自動で再開します
    ・夜間(19時〜翌6時)は、30分さわらなければ休止します(モニター出しっぱなし対策)
      → 画面をタップすると再開、朝6時には自動で再開します
@@ -1075,7 +1075,7 @@
   if(!window.firebase || !firebase.firestore) return;
   var NIGHT_FROM = 19;              // 夜間休止の開始(時)
   var NIGHT_TO   = 6;               // 夜間休止の終了(時)
-  var HIDDEN_WAIT = 5*60*1000;      // 見えなくなってから休止するまで(5分)
+  var HIDDEN_WAIT = 30*60*1000;      // 見えなくなってから休止するまで(30分・12/2: 5分だと戻るたびに全部を読み直して無料枠を使うので長くした)
   var NIGHT_IDLE  = 30*60*1000;     // 夜間、さわらずに休止するまで(30分)
 
   var subs = [], paused = false, reason = '', hiddenTimer = null, lastInput = Date.now(), overlay = null;
@@ -1272,8 +1272,19 @@ function itemsText(it){
 /* よみがな(取引先マスタ)。無ければ会社名から「株式会社」などを外してひらがなにしたもの */
 let companyYomi = {};   // 契約タブで入れた「よみ」(master_company_yomi)
 const nkey = n => String(n||"").normalize("NFKC").replace(/[\s　]/g,"");
-db.collection("master_company_yomi").get().then(snap => {
-  snap.docs.forEach(d => { const x = d.data(); if (x.name && x.yomi) companyYomi[nkey(x.name)] = x.yomi; });
+/* 版 12/3-1: 読み取り回数を減らす
+   ・取引先・よみがなは、一度読んだら端末に12時間覚えておく(関根マスタで直した分は、半日以内か「最新にする」で反映)
+   ・電話依頼は「回収日が1か月前から先」と「まだ回収日が決まっていないもの」だけ読む */
+function cachedCol(name, hours){
+  const key = "fsCache_" + name;
+  try { const c = JSON.parse(localStorage.getItem(key) || "null"); if (c && Date.now() - c.at < hours * 3600000 && Array.isArray(c.docs)) return Promise.resolve(c.docs); } catch(e){}
+  return db.collection(name).get().then(s => { const docs = s.docs.map(d => ({ id:d.id, ...d.data() }));
+    try { localStorage.setItem(key, JSON.stringify({ at:Date.now(), docs })); } catch(e){} return docs; });
+}
+function dropCache(name){ try { localStorage.removeItem("fsCache_" + name); } catch(e){} }
+const monthAgoYmd = () => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+cachedCol("master_company_yomi", 12).then(docs => {
+  docs.forEach(x => { if (x.name && x.yomi) companyYomi[nkey(x.name)] = x.yomi; });
   render();
 }).catch(e => console.error(e));
 function yomiOf(it){
@@ -1635,6 +1646,7 @@ async function registerMaster(){
   }
   if (!confirm("「"+name+"」"+(yomi?"(" + yomi + ")":"")+"\nを"+(sim.length?"別の会社として":"")+"取引先マスタに登録します。よろしいですか?")) return;
   try {
+    dropCache(CLIENT_COL);
     const ref = await db.collection(CLIENT_COL).add({ name, yomi, address:"", tel, note:"関根カレンダーから登録",
       createdAt: FVx().serverTimestamp(), updatedAt: FVx().serverTimestamp() });
     clients.push({ id:ref.id, name, yomi, address:"", tel });
@@ -1687,8 +1699,7 @@ function kindOf(ev){ return (ev.kind==="machine"||ev.kind==="other") ? "machine"
 async function loadClients(){
   if (clients) return;
   try {
-    const snap = await db.collection(CLIENT_COL).get();
-    clients = snap.docs.map(d => ({ id:d.id, ...d.data() })).filter(c => c.name);
+    clients = (await cachedCol(CLIENT_COL, 12)).filter(c => c.name);
     clients.sort((a,b) => toHira(a.yomi||a.name).localeCompare(toHira(b.yomi||b.name), "ja"));
     if (document.getElementById("formBg").classList.contains("show")){
       renderPicker(); updateRegBtn();
@@ -2728,13 +2739,13 @@ function renderKikaiCal(){
     '<button class="kkBtn" onclick="kkPrintHalves()" title="A3縦2枚に分けて印刷(左＝月〜木・右＝金〜日)。横に並べて貼ると大きなカレンダーになります">🖨 A3縦2枚(貼る用)</button><button class="kkBtn" onclick="kkPdfMonth(\'A3v\')">📄 PDF A3縦2枚</button>'+
         '<button class="kkBtn" onclick="kkExcelMonth(\'A3\')">📥 Excel A3</button><button class="kkBtn" onclick="kkExcelMonth(\'A4\')">📥 Excel A4</button>'+
         '<button class="kkBtn line" onclick="kkShareMonth()">LINEで送る</button></div>'+kkImportBar()+'</details>'+
-      '<div style="font-size:11px;color:#a8a29e;text-align:right;margin-top:6px;">版 11/19-1</div>';
+      '<div style="font-size:11px;color:#a8a29e;text-align:right;margin-top:6px;">版 12/3-1</div>';
     if (kkDay) kkRenderDay();
     return;
   }
   document.getElementById("main").innerHTML =
     '<div class="kkBar"><button class="kkBtn main" onclick="kkOpenForm(null)">＋ 機械作業を追加</button><span class="sp"></span>'+
-    '<span class="lbl" style="color:#a8a29e;">版 11/19-1</span><span class="lbl">この月を</span>'+
+    '<span class="lbl" style="color:#a8a29e;">版 12/3-1</span><span class="lbl">この月を</span>'+
     '<button class="kkBtn" onclick="openKikai(monthY, monthM)">📋 月まとめ(一覧表)</button>'+
     '<button class="kkBtn" onclick="kkOpenMulti()">🗓 日を選んでまとめて印刷</button>'+
     '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')">🖨 印刷 A4</button>'+
@@ -3970,8 +3981,13 @@ function rcBtnText(when){ return "📝 この会社だけ印刷(回収報告書�
 /* ===== データ購読 ===== */
 db.collection(EVENT_COL).onSnapshot(snap => { events = snap.docs.map(d => ({ id:d.id, ...d.data() })); render(); },
   err => { console.error(err); toast("⚠️ 予定の読み込みエラー"); });
-db.collection(PHONE_COL).onSnapshot(snap => { phones = snap.docs.map(d => ({ id:d.id, ...d.data() })).filter(p => p.pickupDate || (p.pickupCandidates||[]).length); render(); },
+// 電話依頼: 回収日が1か月前から先のもの ＋ 回収日がまだ決まっていない(希望日だけの)もの を合わせて使う
+const phoneParts = { dated:[], open:[] };
+function phonesMerge(){ const m = new Map(); [...phoneParts.dated, ...phoneParts.open].forEach(p => m.set(p.id, p)); phones = [...m.values()].filter(p => p.pickupDate || (p.pickupCandidates||[]).length); render(); }
+db.collection(PHONE_COL).where("pickupDate", ">=", monthAgoYmd()).onSnapshot(snap => { phoneParts.dated = snap.docs.map(d => ({ id:d.id, ...d.data() })); phonesMerge(); },
   err => { console.error(err); toast("⚠️ 電話依頼の読み込みエラー"); });
+db.collection(PHONE_COL).where("status", "==", "未対応").onSnapshot(snap => { phoneParts.open = snap.docs.map(d => ({ id:d.id, ...d.data() })).filter(p => !p.pickupDate); phonesMerge(); },
+  err => { console.error(err); });
 
 /* 日付が変わったら自動で今日に(モニターに出しっぱなし用) */
 let lastDay = todayYmd();
