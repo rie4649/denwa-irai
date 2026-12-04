@@ -1246,7 +1246,7 @@ async function savePhone(){
     const newDate = document.getElementById("phDate").value;
     let result = segVal("phStSeg");
     if (result === "missed" && newDate && newDate !== p.pickupDate) result = "";  // 別の日に入れ直したら「予定」に戻す
-    await db.collection(PHONE_COL).doc(phoneId).update({ pickupDate: newDate, ampm: segVal("phApSeg"), pickupResult: result, pickupGoers: pickedGoers("phGoerPick"), pickupTrucks: pickedGoers("phTruckPick") });
+    await phoneUpdate(phoneId, { pickupDate: newDate, ampm: segVal("phApSeg"), pickupResult: result, pickupGoers: pickedGoers("phGoerPick"), pickupTrucks: pickedGoers("phTruckPick") });
     closePhone(); toast("✅ 保存しました(電話依頼にも反映)");
   } catch(e){ console.error(e); toast("⚠️ 保存に失敗しました"); }
 }
@@ -1651,7 +1651,7 @@ function setWdays(a){ wdSel = a.slice(); renderWdays(); }
 async function fixPhoneDate(id, ds){
   const p = phones.find(x => x.id === id); if (!p) return;
   if (!confirm((p.client||"")+"\n"+mdw(ds)+" に決定しますか?")) return;
-  try { await db.collection(PHONE_COL).doc(id).update({ pickupDate: ds, pickupResult:"" }); toast("✅ "+mdw(ds)+" に決定しました"); closePhone(); }
+  try { await phoneUpdate(id, { pickupDate: ds, pickupResult:"" }); toast("✅ "+mdw(ds)+" に決定しました"); closePhone(); }
   catch(e){ console.error(e); toast("⚠️ 保存に失敗しました"); }
 }
 
@@ -1662,7 +1662,7 @@ async function quickDone(type, id, ds){
   try {
     if (type === "pickup"){
       const p = phones.find(x => x.id === id); if (!p) return;
-      await db.collection(PHONE_COL).doc(id).update({ pickupResult: p.pickupResult === "done" ? "" : "done" });
+      await phoneUpdate(id, { pickupResult: p.pickupResult === "done" ? "" : "done" });
     } else {
       const ev = events.find(e => e.id === id); if (!ev) return;
       const on = (ev.doneDates||[]).includes(ds);
@@ -1684,7 +1684,7 @@ function closeMiss(){ document.getElementById("missBg").classList.remove("show")
 async function missKeep(){
   const t = missTarget; if (!t) return;
   try {
-    if (t.type === "pickup") await db.collection(PHONE_COL).doc(t.id).update({ pickupResult:"missed" });
+    if (t.type === "pickup") await phoneUpdate(t.id, { pickupResult:"missed" });
     else await db.collection(EVENT_COL).doc(t.id).update({ missedDates: FVx().arrayUnion(t.ds), doneDates: FVx().arrayRemove(t.ds) });
     closeMiss(); toast("「行けなかった」にしました");
   } catch(e){ console.error(e); toast("⚠️ 保存に失敗しました"); }
@@ -1696,7 +1696,7 @@ async function missMove(n){
   try {
     if (t.type === "pickup"){
       // 電話依頼:回収予定日を移す(電話依頼の方にも反映)
-      await db.collection(PHONE_COL).doc(t.id).update({ pickupDate: nd, pickupResult:"" });
+      await phoneUpdate(t.id, { pickupDate: nd, pickupResult:"" });
     } else {
       const ev = events.find(e => e.id === t.id); if (!ev) return;
       if ((ev.repeat||"none") === "none"){
@@ -2343,7 +2343,7 @@ function renderKikaiCal(){
   document.getElementById("title").textContent = monthY+"年"+(monthM+1)+"月";
   document.getElementById("main").innerHTML =
     '<div class="kkBar"><button class="kkBtn main" onclick="kkOpenForm(null)">＋ 機械作業を追加</button><span class="sp"></span>'+
-    '<span class="lbl" style="color:#a8a29e;">版 12/3-1</span><span class="lbl">この月を</span>'+
+    '<span class="lbl" style="color:#a8a29e;cursor:pointer;" title="押すと、1週間より前の電話依頼を読み直します" onclick="refreshPastPhones()">版 12/4-1 🔄</span><span class="lbl">この月を</span>'+
     '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')">🖨 印刷 A4</button>'+
     '<button class="kkBtn" onclick="kkExcelMonth(\'A3\')">📥 Excel A3</button><button class="kkBtn" onclick="kkExcelMonth(\'A4\')">📥 Excel A4</button>'+
     '<button class="kkBtn line" onclick="kkShareMonth()">LINEで送る</button></div>'+kkImportBar()+
@@ -2848,16 +2848,49 @@ async function kkImport(){
 db.collection(EVENT_COL).onSnapshot(snap => { events = snap.docs.map(d => ({ id:d.id, ...d.data() })); render(); },
   err => { console.error(err); toast("⚠️ 予定の読み込みエラー"); });
 // 電話依頼: 回収日が1か月前から先のもの ＋ 回収日がまだ決まっていない(希望日だけの)もの を合わせて使う
-const phoneParts = { dated:[], open:[] };
-function phonesMerge(){ const m = new Map(); [...phoneParts.dated, ...phoneParts.open].forEach(p => m.set(p.id, p)); phones = [...m.values()].filter(p => p.pickupDate || (p.pickupCandidates||[]).length); render(); }
-db.collection(PHONE_COL).where("pickupDate", ">=", monthAgoYmd()).onSnapshot(snap => { phoneParts.dated = snap.docs.map(d => ({ id:d.id, ...d.data() })); phonesMerge(); },
-  err => { console.error(err); toast("⚠️ 電話依頼の読み込みエラー"); });
+// 版 12/4-1: 見張る(onSnapshot)のは「回収日が1週間前から先」だけにした。
+//   1週間より前〜1か月前の分は、もう変わらないので、端末に保存して「1日1回だけ」読む(朝や開き直しのたびに読み直さない)。
+//   このカレンダーで直した分は、保存した分にもすぐ反映する。ほかの端末で昔の分を直したときは、次の日か「🔄」で反映
+const phoneParts = { dated:[], open:[], past:[] };
+function phonesMerge(){ const m = new Map(); [...phoneParts.past, ...phoneParts.dated, ...phoneParts.open].forEach(p => m.set(p.id, p)); phones = [...m.values()].filter(p => p.pickupDate || (p.pickupCandidates||[]).length); render(); }
+const weekAgoYmd = () => addDays(todayYmd(), -7);
+const PAST_KEY = "fsCache_phonesPast";
+function savePast(){ try { localStorage.setItem(PAST_KEY, JSON.stringify({ day: todayYmd(), from: monthAgoYmd(), to: weekAgoYmd(), docs: phoneParts.past })); } catch(e){} }
+function loadPast(force){
+  const from = monthAgoYmd(), to = weekAgoYmd();
+  if (!force){ try { const c = JSON.parse(localStorage.getItem(PAST_KEY) || "null");
+    if (c && c.day === todayYmd() && c.from === from && c.to === to && Array.isArray(c.docs)){ phoneParts.past = c.docs; phonesMerge(); return Promise.resolve(); } } catch(e){} }
+  return db.collection(PHONE_COL).where("pickupDate", ">=", from).where("pickupDate", "<", to).get().then(snap => {
+    phoneParts.past = snap.docs.map(d => ({ id:d.id, ...d.data() })); savePast(); phonesMerge();
+  }).catch(e => { console.error(e); toast("⚠️ 前の電話依頼の読み込みエラー"); });
+}
+// 電話依頼を直す(直した分を、端末に保存した昔の分にも反映する)
+function phoneUpdate(id, data){
+  return db.collection(PHONE_COL).doc(id).update(data).then(r => {
+    const i = phoneParts.past.findIndex(p => p.id === id);
+    if (i >= 0){ const n = { ...phoneParts.past[i], ...data };
+      if (n.pickupDate && n.pickupDate >= monthAgoYmd() && n.pickupDate < weekAgoYmd()) phoneParts.past[i] = n; else phoneParts.past.splice(i, 1);
+      savePast(); phonesMerge(); }
+    return r;
+  });
+}
+function refreshPastPhones(){ toast("🔄 前の電話依頼を読み直しています…"); loadPast(true).then(() => toast("✅ 最新にしました")); }
+loadPast(false);
+let datedUnsub = null, datedFrom = "";
+function watchDated(){
+  const f = weekAgoYmd(); if (f === datedFrom && datedUnsub) return;
+  if (datedUnsub){ try { datedUnsub(); } catch(e){} }
+  datedFrom = f;
+  datedUnsub = db.collection(PHONE_COL).where("pickupDate", ">=", f).onSnapshot(snap => { phoneParts.dated = snap.docs.map(d => ({ id:d.id, ...d.data() })); phonesMerge(); },
+    err => { console.error(err); toast("⚠️ 電話依頼の読み込みエラー"); });
+}
+watchDated();
 db.collection(PHONE_COL).where("status", "==", "未対応").onSnapshot(snap => { phoneParts.open = snap.docs.map(d => ({ id:d.id, ...d.data() })).filter(p => !p.pickupDate); phonesMerge(); },
   err => { console.error(err); });
 
 /* 日付が変わったら自動で今日に(モニターに出しっぱなし用) */
 let lastDay = todayYmd();
-setInterval(() => { const t = todayYmd(); if (t !== lastDay){ lastDay = t; goToday(); } }, 60000);
+setInterval(() => { const t = todayYmd(); if (t !== lastDay){ lastDay = t; goToday(); loadPast(false); watchDated(); } }, 60000);
 
 loadClients().then(() => render());
 goToday();
