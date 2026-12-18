@@ -411,7 +411,14 @@
   .kkSheet .kkEv .co { font-size:2.1em; line-height:1.12; }   /* 2026/11/5：印刷では会社名を大きく */
   .kkSheet .kkEv .tm { font-size:1.2em; }
   .kkSheet.a3 { width:404mm; height:281mm; font-size:10.5pt; }
-  .kkSheet.a4 { width:281mm; height:194mm; font-size:7.4pt; }
+  /* 版 12/18-1：A4は会社名だけ(作業内容・機材・人数はA3と日ごとの印刷で)。字はA3と同じ大きさ */
+  .kkSheet.a4 { width:281mm; height:194mm; font-size:10.5pt; }
+  .kkSheet.a4 .kkBody { display:none; }
+  .kkSheet.a4 .kkEv { padding:4px 7px; align-self:start; }
+  .kkSheet.a4 .kkEv .co { font-size:1.9em; line-height:1.15; }
+  .kkSheet.a4 .kkEv .tm { font-size:1.3em; }
+  .kkSheet.a4 .kkDh { padding:0 6px; }
+  .kkSheet.a4 .kkDh .n { font-size:1.7em; }
   /* 2026/11/5：A3縦2枚(左＝月〜木／右＝金〜日)。横に並べて貼ると大きな1か月になる */
   .kkSheet.a3v { width:283mm; height:406mm; font-size:13pt; }
   .kkSheet.a3v + .kkSheet.a3v { break-before:page; page-break-before:always; }
@@ -2734,22 +2741,22 @@ function renderKikaiCal(){
       '<details class="kpMenu"><summary>🖨 月まとめ・印刷・Excel・LINE</summary><div class="kkBar">'+
         '<button class="kkBtn" onclick="openKikai(monthY, monthM)">📋 月まとめ(一覧表)</button>'+
         '<button class="kkBtn" onclick="kkOpenMulti()">🗓 日を選んでまとめて印刷</button>'+
-        '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')">🖨 印刷 A4</button>'+
-    '<button class="kkBtn" onclick="kkPdfMonth(\'A3\')" title="A3の大きさのPDF。印刷するときは、印刷の画面で用紙サイズをA3にしてください(そのままだとA4に縮んで出ます)">📄 PDF A3</button><button class="kkBtn" onclick="kkPdfMonth(\'A4\')">📄 PDF A4</button>'+
+        '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')" title="A4は会社名だけを大きく出します">🖨 印刷 A4（会社名だけ）</button>'+
+    '<button class="kkBtn" onclick="kkPdfMonth(\'A3\')" title="A3の大きさのPDF。印刷するときは、印刷の画面で用紙サイズをA3にしてください(そのままだとA4に縮んで出ます)">📄 PDF A3</button><button class="kkBtn" onclick="kkPdfMonth(\'A4\')" title="A4は会社名だけを大きく出します">📄 PDF A4（会社名だけ）</button>'+
     '<button class="kkBtn" onclick="kkPrintHalves()" title="A3縦2枚に分けて印刷(左＝月〜木・右＝金〜日)。横に並べて貼ると大きなカレンダーになります">🖨 A3縦2枚(貼る用)</button><button class="kkBtn" onclick="kkPdfMonth(\'A3v\')">📄 PDF A3縦2枚</button>'+
         '<button class="kkBtn" onclick="kkExcelMonth(\'A3\')">📥 Excel A3</button><button class="kkBtn" onclick="kkExcelMonth(\'A4\')">📥 Excel A4</button>'+
         '<button class="kkBtn line" onclick="kkShareMonth()">LINEで送る</button></div>'+kkImportBar()+'</details>'+
-      '<div style="font-size:11px;color:#a8a29e;text-align:right;margin-top:6px;">版 12/4-1</div>';
+      '<div style="font-size:11px;color:#a8a29e;text-align:right;margin-top:6px;">版 12/18-1</div>';
     if (kkDay) kkRenderDay();
     return;
   }
   document.getElementById("main").innerHTML =
     '<div class="kkBar"><button class="kkBtn main" onclick="kkOpenForm(null)">＋ 機械作業を追加</button><span class="sp"></span>'+
-    '<span class="lbl" style="color:#a8a29e;cursor:pointer;" title="押すと、1週間より前の電話依頼を読み直します" onclick="refreshPastPhones()">版 12/4-1 🔄</span><span class="lbl">この月を</span>'+
+    '<span class="lbl" style="color:#a8a29e;cursor:pointer;" title="押すと、1週間より前の電話依頼を読み直します" onclick="refreshPastPhones()">版 12/18-1 🔄</span><span class="lbl">この月を</span>'+
     '<button class="kkBtn" onclick="openKikai(monthY, monthM)">📋 月まとめ(一覧表)</button>'+
     '<button class="kkBtn" onclick="kkOpenMulti()">🗓 日を選んでまとめて印刷</button>'+
-    '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')">🖨 印刷 A4</button>'+
-    '<button class="kkBtn" onclick="kkPdfMonth(\'A3\')" title="A3の大きさのPDF。印刷するときは、印刷の画面で用紙サイズをA3にしてください(そのままだとA4に縮んで出ます)">📄 PDF A3</button><button class="kkBtn" onclick="kkPdfMonth(\'A4\')">📄 PDF A4</button>'+
+    '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')" title="A4は会社名だけを大きく出します">🖨 印刷 A4（会社名だけ）</button>'+
+    '<button class="kkBtn" onclick="kkPdfMonth(\'A3\')" title="A3の大きさのPDF。印刷するときは、印刷の画面で用紙サイズをA3にしてください(そのままだとA4に縮んで出ます)">📄 PDF A3</button><button class="kkBtn" onclick="kkPdfMonth(\'A4\')" title="A4は会社名だけを大きく出します">📄 PDF A4（会社名だけ）</button>'+
     '<button class="kkBtn" onclick="kkPrintHalves()" title="A3縦2枚に分けて印刷(左＝月〜木・右＝金〜日)。横に並べて貼ると大きなカレンダーになります">🖨 A3縦2枚(貼る用)</button><button class="kkBtn" onclick="kkPdfMonth(\'A3v\')">📄 PDF A3縦2枚</button>'+
     '<button class="kkBtn" onclick="kkExcelMonth(\'A3\')">📥 Excel A3</button><button class="kkBtn" onclick="kkExcelMonth(\'A4\')">📥 Excel A4</button>'+
     '<button class="kkBtn line" onclick="kkShareMonth()">LINEで送る</button></div>'+kkImportBar()+
