@@ -411,14 +411,32 @@
   .kkSheet .kkEv .co { font-size:2.1em; line-height:1.12; }   /* 2026/11/5：印刷では会社名を大きく */
   .kkSheet .kkEv .tm { font-size:1.2em; }
   .kkSheet.a3 { width:404mm; height:281mm; font-size:10.5pt; }
-  /* 版 12/18-1：A4は会社名だけ(作業内容・機材・人数はA3と日ごとの印刷で)。字はA3と同じ大きさ */
+  /* 版 12/18-3：A4横1枚の月の表（壁・机に置く用）
+     ・週の段はぜんぶ同じ高さ ・色は少なく(帯は囲いなし) ・日付は大きく、A休B休全休は残す ・車検は出さない
+     ・会社名＋人数。その日がその作業1件だけなら作業内容も(続けて同じ内容なら1回だけ) ・機材は出さない */
   .kkSheet.a4 { width:281mm; height:194mm; font-size:10.5pt; }
+  .kkSheet.a4 .kkTitle { font-size:24pt !important; line-height:1.15; margin-bottom:1.5mm; letter-spacing:.02em; }
+  .kkSheet.a4 .kkTitle .pStamp { font-size:8pt; margin-top:4mm; }
+  .kkSheet.a4 .kkWeek { flex:none !important; }
   .kkSheet.a4 .kkBody { display:none; }
-  .kkSheet.a4 .kkEv { padding:4px 7px; align-self:start; }
-  .kkSheet.a4 .kkEv .co { font-size:1.9em; line-height:1.15; }
-  .kkSheet.a4 .kkEv .tm { font-size:1.3em; }
-  .kkSheet.a4 .kkDh { padding:0 6px; }
-  .kkSheet.a4 .kkDh .n { font-size:1.7em; }
+  .kkSheet.a4 .kkEv { background:transparent !important; border:none !important; border-bottom:1px dotted #999 !important; border-radius:0; padding:1px 3px; margin:1px 2px; align-self:start; }
+  .kkSheet.a4 .kkHead { flex-wrap:nowrap; gap:0 4px; align-items:baseline; }
+  .kkSheet.a4 .kkEv .co { font-size:1.2em !important; line-height:1.18; color:#000; overflow-wrap:anywhere; }
+  .kkSheet.a4 .kkEv .tm { font-size:1em !important; color:#000; flex:none; }
+  .kkSheet.a4 .kkEv.one .tm { display:inline-block; width:3.6em; }
+  .kkSheet.a4 .kkEv.one .co { font-size:1.1em !important; }
+  .kkSheet.a4 .kkEv .ppl { display:inline; font-weight:bold; white-space:nowrap; color:#000; }
+  .kkSheet.a4 .kkEv.solo .kkBody { display:grid; font-size:.95em; font-weight:bold; color:#222; line-height:1.25; }
+  .kkSheet.a4 .kkEv.solo .kkBody .s { display:none; }
+  .kkSheet.a4 .kkEv.solo .kkBody > div { max-height:3.75em; overflow:hidden; white-space:pre-wrap; }
+  .kkSheet.a4 .kkBody > div + div { border-left:1px dotted #bbb; }
+  .kkSheet.a4 .kkDh { padding:0 5px; line-height:1.1; align-items:center; }
+  .kkSheet.a4 .kkDh .n { font-size:2.3em !important; line-height:1.05; }
+  .kkSheet.a4 .kkDh .h { font-size:1em; }
+  .kkSheet.a4 .kkDh .wk { font-size:1.15em; padding:0 .4em; border-radius:.3em; }
+  .kkSheet.a4 .kkDh.sa, .kkSheet.a4 .kkDh.su, .kkSheet.a4 .kkBg.out, .kkSheet.a4 .kkDh.out { background:#fff !important; }
+  .kkSheet.a4 .dShk { display:none; }
+  .kkEv .ppl { display:none; }
   /* 2026/11/5：A3縦2枚(左＝月〜木／右＝金〜日)。横に並べて貼ると大きな1か月になる */
   .kkSheet.a3v { width:283mm; height:406mm; font-size:13pt; }
   .kkSheet.a3v + .kkSheet.a3v { break-before:page; page-break-before:always; }
@@ -2682,6 +2700,46 @@ function kkAttMini(ds){
     (of.length ? '<span class="dLine"><span class="dLbl off">休み</span>'+of.map(x => '<span class="dNm off">'+esc(surname(x.n))+(x.t === "am_off" ? '<small>午前</small>' : x.t === "pm_off" ? '<small>午後</small>' : '')+'</span>').join("")+'</span>' : '')+
     (pt.length ? '<span class="dLine"><span class="dLbl pt">バイト</span>'+pt.map(n => '<span class="dNm pt">'+esc(surname(n))+'</span>').join("")+'</span>' : '')+'</span>';
 }
+/* 版 12/18-3：A4の月の表だけの作り(会社名＋人数、その日1件だけなら作業内容) */
+let KK_A4 = false;
+function kkEvHtmlA4(sg, y, m0){
+  const h = kkEvHtml(sg, y, m0); if (sg.j.tent) return h;
+  const ps = [...new Set(kkEach(sg.s0, sg.s1).map(d => kkDetail(sg.j, d).people).filter(Boolean))];
+  const nums = ps.map(p => parseInt(String(p).replace(/[^0-9]/g, ""), 10)).filter(n => n > 0);
+  const t = !ps.length ? "" : ps.length === 1 ? ps[0] : (nums.length === ps.length ? Math.min(...nums)+"〜"+Math.max(...nums)+"人" : ps.join("・"));
+  const solo = kkEach(sg.s0, sg.s1).every(d => kkJobs(d, d).filter(x => !x.tent).length === 1);   // その日がこの1件だけ
+  const cls = 'kkEv'+(solo ? ' solo' : '')+(sg.c0 === sg.c1 ? ' one' : '');
+  const h2 = h.replace('class="kkEv"', 'class="'+cls+'"');
+  return t ? h2.replace(/(<span class="co">[\s\S]*?<\/span>)/, '$1<span class="ppl">'+esc(t)+'</span>') : h2;
+}
+function kkA4SheetHtml(){
+  let html; KK_A4 = true;
+  try { html = kkMonthHtml(monthY, monthM, true); } finally { KK_A4 = false; }
+  const t = document.createElement("div"); t.innerHTML = '<div class="kkSheet a4">'+html+'</div>';
+  t.querySelectorAll(".kkEv").forEach(e => {
+    const hd = e.querySelector(".kkHead");   // 時間がない1日だけの予定も、会社名の頭をそろえる
+    if (hd && e.classList.contains("one") && !hd.querySelector(".tm")) hd.insertAdjacentHTML("afterbegin", '<span class="tm"></span>');
+    const b = e.querySelector(".kkBody"); if (!b) return;   // 続けて同じ作業内容なら1日目から1回だけ
+    const cells = Array.from(b.children), tx = c => { const k = c.cloneNode(true); k.querySelectorAll(".s").forEach(x => x.remove()); return k.textContent.trim(); };
+    if (cells.length > 1 && cells.every(c => tx(c) === tx(cells[0]))){ cells.slice(1).forEach(c => c.remove()); b.style.setProperty("--n", "1"); }
+  });
+  return t.innerHTML;
+}
+/* A4：週の段をぜんぶ同じ高さにして、紙1枚にそろえる(いちばん多い週が入る大きさ) */
+function kkEqualWeeks(sh){
+  const cal = sh.querySelector(".kkCal"), ws = Array.from(sh.querySelectorAll(".kkWeek")); if (!cal || !ws.length) return;
+  cal.style.flex = "none"; cal.style.height = "auto";
+  const room = sh.clientHeight; let fs = parseFloat(getComputedStyle(sh).fontSize);
+  for (let g = 0; g < 60; g++){
+    ws.forEach(w => w.style.height = "auto");
+    const mx = Math.max(...ws.map(w => w.offsetHeight));
+    ws.forEach(w => w.style.height = mx+"px");
+    if (cal.offsetHeight <= room + 1) break;
+    fs *= 0.95; sh.style.fontSize = fs+"px";
+  }
+  const other = cal.offsetHeight - ws.reduce((n, w) => n + w.offsetHeight, 0), h = Math.floor((room - other) / ws.length);
+  ws.forEach(w => w.style.height = h+"px");
+}
 function kkMonthHtml(y, m0, print){
   const weeks = kkWeeksOf(y, m0), from = weeks[0][0], to = weeks[weeks.length-1][6];
   const jobs = kkJobs(from, to), today = todayYmd();
@@ -2697,7 +2755,7 @@ function kkMonthHtml(y, m0, print){
       h += '<div class="kkDh '+c+(ds===today&&!print?' today':'')+'" style="grid-column:'+(i+1)+'"'+(inm&&!print?' onclick="kkOpenDay(\''+ds+'\')" title="押すとこの日の詳細・日ごとの印刷"':'')+'>'+
         '<span class="n">'+(inm ? d.getDate() : (d.getMonth()+1)+'/'+d.getDate())+'</span>'+(inm&&hol ? '<span class="h">'+esc(hol)+'</span>' : '')+(inm ? wkHtml(ds) : '')+(inm ? kkAttMini(ds) : '')+'</div>';
     });
-    h += segs.map(sg => kkEvHtml(sg, y, m0)).join("")+'<div class="kkFill" style="grid-row:'+(lanes+2)+'"></div></div>';
+    h += segs.map(sg => (KK_A4 ? kkEvHtmlA4 : kkEvHtml)(sg, y, m0)).join("")+'<div class="kkFill" style="grid-row:'+(lanes+2)+'"></div></div>';
   });
   return h+'</div></div>';
 }
@@ -2741,22 +2799,22 @@ function renderKikaiCal(){
       '<details class="kpMenu"><summary>🖨 月まとめ・印刷・Excel・LINE</summary><div class="kkBar">'+
         '<button class="kkBtn" onclick="openKikai(monthY, monthM)">📋 月まとめ(一覧表)</button>'+
         '<button class="kkBtn" onclick="kkOpenMulti()">🗓 日を選んでまとめて印刷</button>'+
-        '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')" title="A4は会社名だけを大きく出します">🖨 印刷 A4（会社名だけ）</button>'+
-    '<button class="kkBtn" onclick="kkPdfMonth(\'A3\')" title="A3の大きさのPDF。印刷するときは、印刷の画面で用紙サイズをA3にしてください(そのままだとA4に縮んで出ます)">📄 PDF A3</button><button class="kkBtn" onclick="kkPdfMonth(\'A4\')" title="A4は会社名だけを大きく出します">📄 PDF A4（会社名だけ）</button>'+
+        '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')" title="A4横1枚。会社名と人数(その日1件だけなら作業内容も)">🖨 印刷 A4</button>'+
+    '<button class="kkBtn" onclick="kkPdfMonth(\'A3\')" title="A3の大きさのPDF。印刷するときは、印刷の画面で用紙サイズをA3にしてください(そのままだとA4に縮んで出ます)">📄 PDF A3</button><button class="kkBtn" onclick="kkPdfMonth(\'A4\')" title="A4横1枚。会社名と人数(その日1件だけなら作業内容も)">📄 PDF A4</button>'+
     '<button class="kkBtn" onclick="kkPrintHalves()" title="A3縦2枚に分けて印刷(左＝月〜木・右＝金〜日)。横に並べて貼ると大きなカレンダーになります">🖨 A3縦2枚(貼る用)</button><button class="kkBtn" onclick="kkPdfMonth(\'A3v\')">📄 PDF A3縦2枚</button>'+
         '<button class="kkBtn" onclick="kkExcelMonth(\'A3\')">📥 Excel A3</button><button class="kkBtn" onclick="kkExcelMonth(\'A4\')">📥 Excel A4</button>'+
         '<button class="kkBtn line" onclick="kkShareMonth()">LINEで送る</button></div>'+kkImportBar()+'</details>'+
-      '<div style="font-size:11px;color:#a8a29e;text-align:right;margin-top:6px;">版 12/18-1</div>';
+      '<div style="font-size:11px;color:#a8a29e;text-align:right;margin-top:6px;">版 12/18-3</div>';
     if (kkDay) kkRenderDay();
     return;
   }
   document.getElementById("main").innerHTML =
     '<div class="kkBar"><button class="kkBtn main" onclick="kkOpenForm(null)">＋ 機械作業を追加</button><span class="sp"></span>'+
-    '<span class="lbl" style="color:#a8a29e;cursor:pointer;" title="押すと、1週間より前の電話依頼を読み直します" onclick="refreshPastPhones()">版 12/18-1 🔄</span><span class="lbl">この月を</span>'+
+    '<span class="lbl" style="color:#a8a29e;cursor:pointer;" title="押すと、1週間より前の電話依頼を読み直します" onclick="refreshPastPhones()">版 12/18-3 🔄</span><span class="lbl">この月を</span>'+
     '<button class="kkBtn" onclick="openKikai(monthY, monthM)">📋 月まとめ(一覧表)</button>'+
     '<button class="kkBtn" onclick="kkOpenMulti()">🗓 日を選んでまとめて印刷</button>'+
-    '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')" title="A4は会社名だけを大きく出します">🖨 印刷 A4（会社名だけ）</button>'+
-    '<button class="kkBtn" onclick="kkPdfMonth(\'A3\')" title="A3の大きさのPDF。印刷するときは、印刷の画面で用紙サイズをA3にしてください(そのままだとA4に縮んで出ます)">📄 PDF A3</button><button class="kkBtn" onclick="kkPdfMonth(\'A4\')" title="A4は会社名だけを大きく出します">📄 PDF A4（会社名だけ）</button>'+
+    '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')" title="A4横1枚。会社名と人数(その日1件だけなら作業内容も)">🖨 印刷 A4</button>'+
+    '<button class="kkBtn" onclick="kkPdfMonth(\'A3\')" title="A3の大きさのPDF。印刷するときは、印刷の画面で用紙サイズをA3にしてください(そのままだとA4に縮んで出ます)">📄 PDF A3</button><button class="kkBtn" onclick="kkPdfMonth(\'A4\')" title="A4横1枚。会社名と人数(その日1件だけなら作業内容も)">📄 PDF A4</button>'+
     '<button class="kkBtn" onclick="kkPrintHalves()" title="A3縦2枚に分けて印刷(左＝月〜木・右＝金〜日)。横に並べて貼ると大きなカレンダーになります">🖨 A3縦2枚(貼る用)</button><button class="kkBtn" onclick="kkPdfMonth(\'A3v\')">📄 PDF A3縦2枚</button>'+
     '<button class="kkBtn" onclick="kkExcelMonth(\'A3\')">📥 Excel A3</button><button class="kkBtn" onclick="kkExcelMonth(\'A4\')">📥 Excel A4</button>'+
     '<button class="kkBtn line" onclick="kkShareMonth()">LINEで送る</button></div>'+kkImportBar()+
@@ -3055,6 +3113,7 @@ async function kkDelete(){
 /* --- 印刷 --- */
 function kkFit(root){   // 月の印刷:はみ出すときは文字を少しずつ小さくして1枚に収める
   root.querySelectorAll(".kkSheet").forEach(sh => {
+    if (sh.classList.contains("a4")){ kkEqualWeeks(sh); return; }   // 版 12/18-3
     const cal = sh.querySelector(".kkCal"); if (!cal) return;
     const box = cal.parentElement.classList.contains("kkIn") ? cal.parentElement : sh, bw = sh.classList.contains("a3v") ? 175 : 100;
     cal.style.flex = "none"; cal.style.height = "auto";
@@ -3097,7 +3156,7 @@ async function kkPrintMonth(paper){
   let url;
   try {
     await kkLoad("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", "html2canvas");
-    const root = document.getElementById("kkShare"); root.innerHTML = '<div class="kkSheet '+paper.toLowerCase()+'">'+kkMonthHtml(monthY, monthM, true)+'</div>'; kkFit(root);
+    const root = document.getElementById("kkShare"); root.innerHTML = paper === "A4" ? kkA4SheetHtml() : '<div class="kkSheet '+paper.toLowerCase()+'">'+kkMonthHtml(monthY, monthM, true)+'</div>'; kkFit(root);
     try { url = (await html2canvas(root.firstElementChild, { scale:2, backgroundColor:"#ffffff" })).toDataURL("image/jpeg", 0.92); } finally { root.innerHTML = ""; }
   } catch(e){ console.error(e); toast("⚠️ 印刷の準備ができませんでした"); return; }
   document.getElementById("menu").classList.remove("show");
@@ -3138,7 +3197,7 @@ async function kkPdfMonth(paper){
   try { await kkLoad("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", "html2canvas"); await kkLoad("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", "jspdf"); }
   catch(e){ toast("⚠️ PDFの部品を読み込めませんでした"); return; }
   const root = document.getElementById("kkShare"), V = paper === "A3v";
-  root.innerHTML = V ? kkHalvesHtml(monthY, monthM) : '<div class="kkSheet '+paper.toLowerCase()+'">'+kkMonthHtml(monthY, monthM, true)+'</div>';
+  root.innerHTML = V ? kkHalvesHtml(monthY, monthM) : paper === "A4" ? kkA4SheetHtml() : '<div class="kkSheet '+paper.toLowerCase()+'">'+kkMonthHtml(monthY, monthM, true)+'</div>';
   kkFit(root);
   try {
     const A3 = paper !== "A4", W = V ? 297 : A3 ? 420 : 297, H = V ? 420 : A3 ? 297 : 210, m = 6, doc = new window.jspdf.jsPDF({ orientation:V ? "portrait" : "landscape", unit:"mm", format:A3 ? "a3" : "a4" });
