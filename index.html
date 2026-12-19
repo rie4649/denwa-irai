@@ -57,6 +57,28 @@ header h1{font-size:26px;margin:0;}
 .doneInfo{font-size:13px;color:#1b7d34;margin-top:6px;font-weight:bold;}
 .sectionLabel.waitLabel{background:#0b5ed7;}
 .reqCard.wait{border-left:6px solid #0b5ed7;}
+.ordCard{background:#05070b;color:#e5e5e5;border-radius:14px;padding:12px 14px;margin:6px 0 12px;background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:20px 20px;position:relative;overflow:hidden}
+.ordCard .oh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ordCard .k{font-family:Menlo,Consolas,monospace;font-size:10.5px;letter-spacing:.3em;color:#fcd34d}
+.ordCard .seg button{border:1px solid #444;background:none;color:#a3a3a3;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:bold;margin-left:4px}
+.ordCard .seg button.on{border-color:#fff;color:#fff;background:rgba(255,255,255,.14)}
+.ordCard .now{font-size:17px;font-weight:800;color:#fff;margin:8px 0;white-space:pre-wrap;line-height:1.55;min-height:22px}
+.ordCard .now.none{color:#737373;font-weight:400;font-size:14px}
+.ordCard textarea{width:100%;box-sizing:border-box;border:1px solid #444;border-radius:10px;background:#0a0a0a;color:#fff;font-size:16px;padding:10px;font-family:inherit;resize:vertical}
+.ordCard .orow{display:flex;gap:8px;margin-top:8px}
+.ordCard .send{flex:1;background:#fff;color:#000;border:none;border-radius:10px;padding:11px;font-size:16px;font-weight:900}
+.ordCard .del{background:none;color:#a3a3a3;border:1px solid #444;border-radius:10px;padding:11px 14px;font-size:14px}
+.ordCard .seen{font-size:13px;color:#86efac;margin-top:8px}
+.ordCard .nt{font-size:11.5px;color:#737373;margin-top:6px}
+.ordCard .tx{position:absolute;inset:0;background:rgba(5,7,11,.94);display:none;flex-direction:column;align-items:center;justify-content:center;font-family:Menlo,Consolas,monospace;letter-spacing:.3em;font-size:13px;color:#e5e5e5}
+.ordCard .tx b{font-size:20px;color:#fcd34d;letter-spacing:.25em;margin-top:8px}
+.ordCard .tx i{display:block;width:200px;height:1px;background:#333;margin-top:12px;position:relative;overflow:hidden}
+.ordCard .tx i::after{content:"";position:absolute;left:0;top:0;bottom:0;width:0;background:#fff;box-shadow:0 0 8px #fff;animation:otx 1s linear forwards}
+@keyframes otx{to{width:100%}}
+.ordCard .tom{font-size:12.5px;color:#a3a3a3;margin-top:6px}
+.ordCard .cur{font-size:12.5px;color:#a3a3a3;margin:8px 0;white-space:pre-wrap}
+.ordOv{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:14px;z-index:9990}.ordOv.on{display:flex}
+.bdayBan{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:12px;padding:10px 12px;text-align:center;font-weight:bold;font-size:15px;margin:0 0 12px}
 .goBan{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;background:#dcfce7;border:2px solid #16a34a;border-radius:12px;padding:10px 14px;margin:8px 0 4px;}
 .goBan .g{font-size:18px;font-weight:900;color:#166534;}.goBan .h{font-size:15px;font-weight:bold;color:#166534;}.goBan .s{font-size:12px;color:#4d7c0f;}
 .goBan .goDone{margin-left:auto;border:none;border-radius:10px;background:#16a34a;color:#fff;font-size:15px;font-weight:bold;padding:9px 14px;cursor:pointer;}
@@ -322,10 +344,27 @@ body{background:white;padding-bottom:0;}
 <body>
 <header>
 <button class="installIconBtn" id="installIconBtn" style="display:none;" onclick="installApp()">📲</button>
-<h1>📞 電話依頼 <small style="font-size:11px;opacity:.6;font-weight:normal;margin-left:6px;">版 12/19-1</small></h1>
+<h1>📞 電話依頼 <small style="font-size:11px;opacity:.6;font-weight:normal;margin-left:6px;">版 12/19-3</small></h1>
 <button class="gear" onclick="openSettings()">⚙️</button>
 </header>
 <div class="wrap">
+<!-- 版 12/19-2：本日の指令（社内掲示板のかわり）。点検ラクラクのホームと日常点検に出る -->
+<div class="ordCard" id="ordCard">
+<div class="oh"><span class="k">TODAY'S ORDER　本日の指令</span></div>
+<div class="now" id="ordToday"></div>
+<div class="seen" id="ordSeen"></div>
+<div class="tom" id="ordTom"></div>
+<button type="button" class="send" style="width:100%;margin-top:8px" onclick="ordOpen()">本日報告・予定</button>
+<div class="tx" id="ordFx"></div>
+</div>
+<div class="ordOv" id="ordOv" onclick="if(event.target===this)ordClose()"><div class="ordCard" style="width:100%;max-width:520px;margin:0">
+<div class="oh"><span class="k">本日報告・予定</span><span class="seg"><button type="button" id="odT" class="on" onclick="ordDay(0)">今日</button><button type="button" id="odM" onclick="ordDay(1)">明日</button></span></div>
+<div class="cur" id="ordNow"></div>
+<textarea id="ordIn" rows="4" placeholder="伝えたいことを書く（何行でもOK）"></textarea>
+<div class="orow"><button type="button" class="del" onclick="ordClose()">やめる</button><button type="button" class="del" id="ordDel" onclick="ordDel()" style="display:none">消す</button><button type="button" class="send" id="ordSend" onclick="ordSend()">送信</button></div>
+<div class="nt" id="ordNt"></div>
+</div></div>
+<div class="bdayBan" id="bdayBan" style="display:none"></div>
 <a class="calLink" href="calendar.html">📅 引取カレンダーを見る<span>回収予定日が入った依頼が自動で並びます</span></a>
 <div id="reportArea"></div>
 
@@ -1663,6 +1702,54 @@ alert("更新に失敗しました。通信を確認してください。");
 }
 }
 
+/* ==== 本日の指令（版 12/19-2）：keijiban/orders の1件。days[日付]={text,at}、seen[日付]=[伝わった人] ==== */
+const ordRef=db.collection("keijiban").doc("orders");
+let ORD={days:{},seen:{}},ordOff=0;
+function ordYmd(off){const d=new Date();d.setDate(d.getDate()+(off||0));return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function ordOpen(){ordDay(0);document.getElementById("ordOv").classList.add("on");setTimeout(function(){document.getElementById("ordIn").focus();},50);}
+function ordClose(){document.getElementById("ordOv").classList.remove("on");}
+function ordDay(off){ordOff=off;document.getElementById("odT").classList.toggle("on",off===0);document.getElementById("odM").classList.toggle("on",off===1);document.getElementById("ordIn").value="";ordRender();}
+function ordRender(){
+ const D=ORD.days||{},t0=(D[ordYmd(0)]||{}).text||"",t1=(D[ordYmd(1)]||{}).text||"";
+ const td=document.getElementById("ordToday");td.textContent=t0||"今日の指令はまだ出ていません";td.className="now"+(t0?"":" none");
+ const sn=(ORD.seen||{})[ordYmd(0)]||[];
+ document.getElementById("ordSeen").textContent=t0?("伝わった人 "+sn.length+"人"+(sn.length?"："+sn.join("・"):"（日常点検で保存すると数えます）")):"";
+ document.getElementById("ordTom").textContent=t1?"明日の分：入っています":"";
+ const t=ordOff?t1:t0;
+ document.getElementById("ordNow").textContent=(ordOff?"明日の分：":"今の指令：")+(t||"まだありません");
+ document.getElementById("ordDel").style.display=t?"inline-block":"none";
+ document.getElementById("ordSend").textContent=t?(ordOff?"明日の分を書きかえる":"書きかえて送信"):(ordOff?"明日の分を入れておく":"送信");
+ document.getElementById("ordNt").textContent=ordOff?"明日の朝から、点検ラクラクに出ます":"送信すると、点検ラクラクのホームと、日常点検の「保存」の上に出ます";
+}
+ordRef.onSnapshot(function(d){ORD=d.exists?d.data():{days:{},seen:{}};ordRender();},function(e){console.error(e);});
+async function ordSend(){
+ const text=document.getElementById("ordIn").value.trim();if(!text){alert("指令の文を書いてください");return;}
+ const ds=ordYmd(ordOff),up={days:{}};up.days[ds]={text:text,at:Date.now()};
+ ordClose();const fx=document.getElementById("ordFx");fx.innerHTML="TRANSMITTING<i></i>";fx.style.display="flex";
+ try{
+  await ordRef.set(up,{merge:true});
+  // 2週間より前の分は片付ける
+  const old={},lim=ordYmd(-14);Object.keys(ORD.days||{}).forEach(function(k){if(k<lim)old["days."+k]=firebase.firestore.FieldValue.delete();});Object.keys(ORD.seen||{}).forEach(function(k){if(k<lim)old["seen."+k]=firebase.firestore.FieldValue.delete();});
+  if(Object.keys(old).length)ordRef.update(old).catch(function(){});
+  await new Promise(function(r){setTimeout(r,1000);});
+  fx.innerHTML=(ordOff?"RESERVED":"TRANSMITTED")+"<b>"+(ordOff?"明日の朝に出ます":"全員へ送信完了")+"</b>";
+  document.getElementById("ordIn").value="";
+  setTimeout(function(){fx.style.display="none";},1400);
+ }catch(e){fx.style.display="none";alert("送れませんでした。通信を確認してください。");}
+}
+function ordDel(){
+ const ds=ordYmd(ordOff);if(!confirm((ordOff?"明日":"今日")+"の指令を消しますか？"))return;ordClose();
+ const up={};up["days."+ds]=firebase.firestore.FieldValue.delete();ordRef.update(up).catch(function(){alert("消せませんでした。通信を確認してください。");});
+}
+/* 誕生日（マスタ管理の従業員で入れたものが keijiban/birthdays に入る）。1日1回だけ読む */
+(function(){
+ const ds=ordYmd(0),md=ds.slice(5),show=function(n){const b=document.getElementById("bdayBan");if(!n.length){b.style.display="none";return;}b.textContent="今日は "+n.join("さん・")+"さん のお誕生日です　おめでとうございます";b.style.display="block";};
+ let c=null;try{c=JSON.parse(localStorage.getItem("dwBday")||"null");}catch(e){}
+ if(c&&c.ds===ds){show(c.n||[]);return;}
+ db.collection("keijiban").doc("birthdays").get().then(function(d){const L=(d.exists&&d.data().list)||[];
+  const n=L.filter(function(x){return String(x.month).padStart(2,"0")+"-"+String(x.day).padStart(2,"0")===md;}).map(function(x){return x.name;});
+  try{localStorage.setItem("dwBday",JSON.stringify({ds:ds,n:n}));}catch(e){} show(n);}).catch(function(){});
+})();
 function loadRequests(){
 // 3つに分けて読んで、あとで1つにまとめる(同じ依頼は1つだけ)
 var parts={recent:[],open:[],ahead:[]};
