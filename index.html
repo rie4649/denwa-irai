@@ -68,6 +68,19 @@ header h1{font-size:26px;margin:0;}
 .ordCard .orow{display:flex;gap:8px;margin-top:8px}
 .ordCard .send{flex:1;background:#fff;color:#000;border:none;border-radius:10px;padding:11px;font-size:16px;font-weight:900}
 .ordCard .del{background:none;color:#a3a3a3;border:1px solid #444;border-radius:10px;padding:11px 14px;font-size:14px}
+.goSec{margin-top:10px;border-top:1px solid rgba(255,255,255,.12);padding-top:8px}
+.goSec .gk{font-size:12px;color:#fcd34d;font-weight:bold;letter-spacing:.1em}
+.goSec .gk b{display:inline-block;background:#4ade80;color:#05210f;border-radius:999px;padding:0 8px;margin-left:6px;font-size:12px}
+.goSec .ge{color:#737373;font-size:13px;padding:6px 0 2px}
+.gm{display:flex;gap:10px;align-items:flex-start;background:rgba(255,255,255,.04);border:1px solid rgba(125,211,252,.25);border-radius:12px;padding:9px 10px;margin-top:8px}
+.gm.nw{animation:gmIn 1.3s ease}
+@keyframes gmIn{0%{opacity:0;transform:translateY(-10px);border-color:#7dd3fc;box-shadow:0 0 18px rgba(125,211,252,.6)}50%{opacity:1;transform:none}}
+.gm .av{width:32px;height:32px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;background:#14532d;color:#86efac}
+.gm .h{font-size:12px;color:#94a3b8}.gm .h b{color:#fff}
+.gm .b{font-size:15px;color:#fff;font-weight:700;margin-top:2px;line-height:1.5}.gm .b em{font-style:normal;color:#4ade80}
+.gm .t{font-size:11px;color:#7dd3fc;margin-left:auto;white-space:nowrap;text-align:right}
+.goTst{position:fixed;left:50%;top:-120px;transform:translateX(-50%);width:min(92vw,460px);box-sizing:border-box;background:#0b1220;border:1px solid #7dd3fc;border-radius:14px;padding:10px 12px;color:#fff;box-shadow:0 8px 30px rgba(0,0,0,.35),0 0 16px rgba(125,211,252,.35);transition:top .5s cubic-bezier(.2,1.3,.4,1);z-index:9999;font-size:14px;font-weight:700}
+.goTst.on{top:12px}.goTst small{display:block;color:#7dd3fc;font-size:11px;font-weight:400;margin-bottom:2px}
 .ordCard .seen{font-size:13px;color:#86efac;margin-top:8px}
 .ordCard .nt{font-size:11.5px;color:#737373;margin-top:6px}
 .ordCard .tx{position:absolute;inset:0;background:rgba(5,7,11,.94);display:none;flex-direction:column;align-items:center;justify-content:center;font-family:Menlo,Consolas,monospace;letter-spacing:.3em;font-size:13px;color:#e5e5e5}
@@ -344,7 +357,7 @@ body{background:white;padding-bottom:0;}
 <body>
 <header>
 <button class="installIconBtn" id="installIconBtn" style="display:none;" onclick="installApp()">📲</button>
-<h1>📞 電話依頼 <small style="font-size:11px;opacity:.6;font-weight:normal;margin-left:6px;">版 12/19-3</small></h1>
+<h1>📞 電話依頼 <small style="font-size:11px;opacity:.6;font-weight:normal;margin-left:6px;">版 12/21-1</small></h1>
 <button class="gear" onclick="openSettings()">⚙️</button>
 </header>
 <div class="wrap">
@@ -356,7 +369,10 @@ body{background:white;padding-bottom:0;}
 <div class="tom" id="ordTom"></div>
 <button type="button" class="send" style="width:100%;margin-top:8px" onclick="ordOpen()">本日報告・予定</button>
 <div class="tx" id="ordFx"></div>
+<!-- 版 12/21-1：行きます連絡（点検ラクラクで「行きます」が押されると、受けた人あての通知としてここに届く） -->
+<div class="goSec" id="goSec"></div>
 </div>
+<div class="goTst" id="goTst"></div>
 <div class="ordOv" id="ordOv" onclick="if(event.target===this)ordClose()"><div class="ordCard" style="width:100%;max-width:520px;margin:0">
 <div class="oh"><span class="k">本日報告・予定</span><span class="seg"><button type="button" id="odT" class="on" onclick="ordDay(0)">今日</button><button type="button" id="odM" onclick="ordDay(1)">明日</button></span></div>
 <div class="cur" id="ordNow"></div>
@@ -1741,6 +1757,33 @@ function ordDel(){
  const ds=ordYmd(ordOff);if(!confirm((ordOff?"明日":"今日")+"の指令を消しますか？"))return;ordClose();
  const up={};up["days."+ds]=firebase.firestore.FieldValue.delete();ordRef.update(up).catch(function(){alert("消せませんでした。通信を確認してください。");});
 }
+/* ==== 版 12/21-1：行きます連絡。読みこみは増やさない（もう読んでいる依頼の一覧から、今日「行きます」が押されたものを拾う） ==== */
+let GO_SEEN=null;
+function goDay(ms){const d=new Date(ms);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function goRender(){
+ const box=document.getElementById("goSec");if(!box)return;
+ const today=ordYmd(0);
+ const L=(requestCache||[]).filter(function(r){return r.goBy&&r.goAt&&goDay(r.goAt)===today;}).sort(function(a,b){return b.goAt-a.goAt;});
+ const keys=L.map(function(r){return r.id+"_"+r.goAt;});
+ const fresh=GO_SEEN?keys.filter(function(k){return GO_SEEN.indexOf(k)<0;}):[];
+ GO_SEEN=keys;
+ let h='<div class="gk">行きます連絡<b>'+L.length+'</b></div>';
+ if(!L.length)h+='<div class="ge">今日の「行きます」はまだありません</div>';
+ L.forEach(function(r){
+  const k=r.id+"_"+r.goAt,w=r.goWhen&&r.goWhen!=="今から"?"（"+escapeHtml(r.goWhen)+"）":"";
+  const what=[],it=r.items||{}; if(it.holeDrum>0)what.push("穴ありドラム缶"+it.holeDrum+"本"); if(it.noHoleDrum>0)what.push("穴なしドラム缶"+it.noHoleDrum+"本"); if(it.flexBag>0)what.push("フレコン"+it.flexBag+"枚"); if(it.box>0)what.push("箱"+it.box+"個"); if(it.other)what.push(it.other); if(!what.length&&r.contentsFree)what.push(r.contentsFree);
+  h+='<div class="gm'+(fresh.indexOf(k)>=0?' nw':'')+'"><div class="av">'+escapeHtml(String(r.goBy).charAt(0))+'</div><div style="flex:1;min-width:0">'+
+   '<div class="h">'+(r.staff&&r.staff!=="未選択"?'<b>受付 '+escapeHtml(r.staff)+'</b> さんへ':'事務所へ')+'</div>'+
+   '<div class="b">'+escapeHtml(r.client||"")+(what.length?'<span style="font-weight:400;font-size:13px;color:#cbd5e1">（'+escapeHtml(what.join("・").slice(0,24))+'）</span>':'')+'に<br><em>'+escapeHtml(r.goBy)+' が行きます</em></div></div>'+
+   '<div class="t">'+escapeHtml(r.goHM||"")+'<br>'+(w||"今から")+'</div></div>';
+ });
+ box.innerHTML=h;
+ if(fresh.length){
+  const r=L.find(function(x){return x.id+"_"+x.goAt===fresh[0];}),t=document.getElementById("goTst");
+  if(r&&t){t.innerHTML='<small>行きます連絡'+(r.staff&&r.staff!=="未選択"?'（受付 '+escapeHtml(r.staff)+' さんへ）':'')+'</small>'+escapeHtml(r.goBy)+' が '+escapeHtml(r.client||"")+' へ行きます';
+   t.classList.add("on");clearTimeout(t._tm);t._tm=setTimeout(function(){t.classList.remove("on");},4000);}
+ }
+}
 /* 誕生日（マスタ管理の従業員で入れたものが keijiban/birthdays に入る）。1日1回だけ読む */
 (function(){
  const ds=ordYmd(0),md=ds.slice(5),show=function(n){const b=document.getElementById("bdayBan");if(!n.length){b.style.display="none";return;}b.textContent="今日は "+n.join("さん・")+"さん のお誕生日です　おめでとうございます";b.style.display="block";};
@@ -1759,6 +1802,7 @@ var m={};
 requestCache=Object.keys(m).map(function(k){return m[k];});
 requestCache.sort(function(a,b){return String(b.requestDate||"").localeCompare(String(a.requestDate||""));});
 renderLists();
+try{goRender();}catch(e){}
 checkAutoDelete();
 if(document.getElementById("sumBox")&&document.getElementById("sumBox").open)renderSummary();
 }
