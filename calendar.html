@@ -2394,13 +2394,10 @@ function exportHist(){
     fname = "過去履歴_"+sumY+"年"+(sumM+1)+"月";
   }
   if (histCat !== "all") fname += "_"+kindName(Number(histCat));
-  const csv = "﻿" + rows.map(r => r.map(q).join(",")).join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv;charset=utf-8" }));
-  a.download = fname+".csv";
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast("📥 "+fname+".csv を保存しました(Excelで開けます)");
+  /* 版 12/26-1：本物のExcelに（列の幅・折り返し・罫線つき） */
+  const W = histMode === "year" ? [8, 24].concat(Array(12).fill(5)).concat([6]) : [11, 5, 8, 24, 7, 18, 16, 36];
+  const fn = xlsxSave(fname, fname.replace(/_/g, " "), "", rows[0], rows.slice(1), W);
+  toast("📥 "+fn+" を保存しました");
 }
 
 /* ===== 機械作業の月まとめ(今までのExcelの表と同じ形) ===== */
@@ -2452,20 +2449,81 @@ function printKikai(){
 function exportKikai(){
   const rows = kikaiRows();
   if (!rows.length){ toast("この月の機械移動はありません"); return; }
-  const q = v => '"'+String(v==null?"":v).replace(/"/g,'""')+'"';
-  let prev = "";
-  const lines = [["機械作業 "+kkY+"."+pad(kkM+1)], ["御願いします。"], ["日付","場所","メンバー","車","人数","内容"]].concat(
-    rows.map(r => { const dd = r.ds === prev ? "〃" : r.date; prev = r.ds; return [dd, r.place, r.members, r.cars, r.count, r.note]; }));
-  const csv = "\uFEFF" + lines.map(r => r.map(q).join(",")).join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv;charset=utf-8" }));
-  a.download = "機械作業_"+kkY+"."+pad(kkM+1)+".csv";
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast("📥 "+a.download+" を保存しました(Excelで開けます)");
+  let prev = "";   /* 版 12/26-1：CSVをやめて本物のExcelに（列の幅・折り返し・罫線つき。崩れない） */
+  const body = rows.map(r => { const dd = r.ds === prev ? "〃" : r.date; prev = r.ds; return [dd, r.place, r.members, r.cars, Number(r.count) || r.count, r.note]; });
+  const fn = xlsxSave("機械作業_"+kkY+"."+pad(kkM+1), "機械作業 "+kkY+"."+pad(kkM+1), "御願いします。", ["日付","場所","メンバー","車","人数","内容"], body, [10, 20, 24, 22, 6, 46]);
+  toast("📥 "+fn+" を保存しました");
 }
 
 /* ===== 印刷 ===== */
+/* ===== 版 12/26-1：本物のExcel（.xlsx）で保存する。列の幅・折り返し・罫線・見出しの太字つき（外の部品は使わない） =====
+   xlsxSave(ファイル名, 題名, 下の一言, 見出しの行, 行の並び, 列の幅[文字数]) */
+function xlsxSave(fname, title, sub, head, rows, widths){
+  const X = s => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"");
+  const col = i => { let s = ""; i++; while (i){ const m = (i-1)%26; s = String.fromCharCode(65+m)+s; i = Math.floor((i-1)/26); } return s; };
+  const cell = (r, c, v, st) => (typeof v === "number" && isFinite(v))
+    ? '<c r="'+col(c)+r+'" s="'+st+'"><v>'+v+'</v></c>'
+    : '<c r="'+col(c)+r+'" s="'+st+'" t="inlineStr"><is><t xml:space="preserve">'+X(v)+'</t></is></c>';
+  const n = head.length, all = [];
+  all.push('<row r="1" ht="22" customHeight="1">'+cell(1,0,title,1)+'</row>');
+  let r = 2;
+  if (sub){ all.push('<row r="2">'+cell(2,0,sub,2)+'</row>'); r = 3; }
+  const hr = r;
+  all.push('<row r="'+r+'">'+head.map((h,i) => cell(r,i,h,3)).join("")+'</row>'); r++;
+  rows.forEach(row => { all.push('<row r="'+r+'">'+row.map((v,i) => cell(r,i,v,typeof v === "number" ? 5 : 4)).join("")+'</row>'); r++; });
+  const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
+    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="'+hr+'" topLeftCell="A'+(hr+1)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+
+    '<cols>'+head.map((h,i) => '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(widths[i]||12)+'" customWidth="1"/>').join("")+'</cols>'+
+    '<sheetData>'+all.join("")+'</sheetData>'+
+    '<mergeCells count="1"><mergeCell ref="A1:'+col(n-1)+'1"/></mergeCells>'+
+    '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>';
+  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    '<fonts count="4"><font><sz val="11"/><name val="游ゴシック"/></font><font><b/><sz val="14"/><name val="游ゴシック"/></font><font><sz val="10"/><color rgb="FF666666"/><name val="游ゴシック"/></font><font><b/><sz val="11"/><name val="游ゴシック"/></font></fonts>'+
+    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/><bgColor indexed="64"/></patternFill></fill></fills>'+
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders>'+
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+    '<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'+
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'+
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'+
+    '<xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'+
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'+
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs>'+
+    '<cellStyles count="1"><cellStyle name="標準" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const sname = X(String(title).replace(/[\\\/\?\*\[\]:]/g," ").slice(0,31) || "Sheet1");
+  const files = {
+    "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+    "_rels/.rels": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    "xl/workbook.xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+sname+'" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">\''+sname+'\'!$'+hr+':$'+hr+'</definedName></definedNames></workbook>',
+    "xl/_rels/workbook.xml.rels": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    "xl/worksheets/sheet1.xml": sheet,
+    "xl/styles.xml": styles
+  };
+  const blob = zipStore(files);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([blob], { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = fname + ".xlsx";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  return a.download;
+}
+/* 圧縮しないZIP（.xlsx の入れもの） */
+function zipStore(files){
+  const enc = new TextEncoder(), T = zipStore.T || (zipStore.T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })());
+  const crc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const parts = [], cen = []; let off = 0;
+  const u16 = v => [v & 255, (v >>> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  Object.keys(files).forEach(name => {
+    const nb = enc.encode(name), data = enc.encode(files[name]), c = crc(data);
+    const lh = new Uint8Array([].concat([0x50,0x4b,0x03,0x04], u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(c), u32(data.length), u32(data.length), u16(nb.length), u16(0)));
+    parts.push(lh, nb, data);
+    cen.push(new Uint8Array([].concat([0x50,0x4b,0x01,0x02], u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(c), u32(data.length), u32(data.length), u16(nb.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off))), nb);
+    off += lh.length + nb.length + data.length;
+  });
+  const cs = cen.reduce((s, b) => s + b.length, 0);
+  const end = new Uint8Array([].concat([0x50,0x4b,0x05,0x06], u16(0), u16(0), u16(Object.keys(files).length), u16(Object.keys(files).length), u32(cs), u32(off), u16(0)));
+  return new Blob(parts.concat(cen, [end]));
+}
+
 function doPrint(html, size){
   document.getElementById("menu").classList.remove("show");
   document.getElementById("pageStyle").textContent = "@page { size: "+size+"; margin: 8mm; }";
@@ -2804,13 +2862,13 @@ function renderKikaiCal(){
     '<button class="kkBtn" onclick="kkPrintHalves()" title="A3縦2枚に分けて印刷(左＝月〜木・右＝金〜日)。横に並べて貼ると大きなカレンダーになります">🖨 A3縦2枚(貼る用)</button><button class="kkBtn" onclick="kkPdfMonth(\'A3v\')">📄 PDF A3縦2枚</button>'+
         '<button class="kkBtn" onclick="kkExcelMonth(\'A3\')">📥 Excel A3</button><button class="kkBtn" onclick="kkExcelMonth(\'A4\')">📥 Excel A4</button>'+
         '<button class="kkBtn line" onclick="kkShareMonth()">LINEで送る</button></div>'+kkImportBar()+'</details>'+
-      '<div style="font-size:11px;color:#a8a29e;text-align:right;margin-top:6px;">版 12/18-3</div>';
+      '<div style="font-size:11px;color:#a8a29e;text-align:right;margin-top:6px;">版 12/26-1</div>';
     if (kkDay) kkRenderDay();
     return;
   }
   document.getElementById("main").innerHTML =
     '<div class="kkBar"><button class="kkBtn main" onclick="kkOpenForm(null)">＋ 機械作業を追加</button><span class="sp"></span>'+
-    '<span class="lbl" style="color:#a8a29e;cursor:pointer;" title="押すと、1週間より前の電話依頼を読み直します" onclick="refreshPastPhones()">版 12/18-3 🔄</span><span class="lbl">この月を</span>'+
+    '<span class="lbl" style="color:#a8a29e;cursor:pointer;" title="押すと、1週間より前の電話依頼を読み直します" onclick="refreshPastPhones()">版 12/26-1 🔄</span><span class="lbl">この月を</span>'+
     '<button class="kkBtn" onclick="openKikai(monthY, monthM)">📋 月まとめ(一覧表)</button>'+
     '<button class="kkBtn" onclick="kkOpenMulti()">🗓 日を選んでまとめて印刷</button>'+
     '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')" title="A4横1枚。会社名と人数(その日1件だけなら作業内容も)">🖨 印刷 A4</button>'+
