@@ -2411,13 +2411,14 @@ function openKikai(y, m){
 function closeKikai(){ document.getElementById("kikaiBg").classList.remove("show"); }
 function kikaiMove(n){ kkM += n; if (kkM < 0){ kkM = 11; kkY--; } if (kkM > 11){ kkM = 0; kkY++; } renderKikai(); }
 function kikaiRows(){
-  const last = new Date(kkY, kkM+1, 0).getDate(), rows = [];
+  const last = new Date(kkY, kkM+1, 0).getDate(), rows = [], seen = new Set();   /* 版 12/26-2：宿泊代は、その作業の最初の日の行にだけ出す（二重に数えない） */
   for (let d = 1; d <= last; d++){
     const ds = kkY+"-"+pad(kkM+1)+"-"+pad(d);
     itemsOn(ds).filter(it => it.type === "machine").forEach(it => {
       const ev = it.src || {};
       const dd = (ev.daysDetail||{})[ds] || {};   // 機械作業カレンダーで入れた日ごとの内容・人数も使う
-      rows.push({ ds, date:(kkM+1)+"月"+d+"日", place:it.name, members:(it.goers||[]).map(surname).join("・"),
+      const k = ev.id || ev, cost = seen.has(k) ? 0 : kkCostOf(ev); seen.add(k);
+      rows.push({ cost, ds, date:(kkM+1)+"月"+d+"日", place:it.name, members:(it.goers||[]).map(surname).join("・"),
         cars:(it.trucks||[]).join("・"), count:numOf(dd.people||ev.people) || (it.goers||[]).length || "",
         note:[kkTimeOf(ev), dd.work||ev.work, ev.memo && !/^\d{1,2}[:：]\d{2}/.test(ev.memo) ? ev.memo : ""].filter(Boolean).join(" ") });
     });
@@ -2430,9 +2431,11 @@ function kikaiTable(rows, forPrint){
   const td = (v, al) => '<td style="'+b+'padding:6px 4px;text-align:'+(al||'center')+';">'+esc(v)+'</td>';
   let prev = "";
   return '<table style="border-collapse:collapse;width:'+(forPrint?'99%':'100%')+';font-size:'+(forPrint?'10.5pt':'15px')+';">'+
-    '<tr><th '+th+' style="width:9%">日付</th><th '+th+'>場所</th><th '+th+'>メンバー</th><th '+th+'>車</th><th '+th+' style="width:6%">人数</th><th '+th+'>内容</th></tr>'+
+    '<tr><th '+th+' style="width:9%">日付</th><th '+th+'>場所</th><th '+th+'>メンバー</th><th '+th+'>車</th><th '+th+' style="width:6%">人数</th><th '+th+'>内容</th><th '+th+' style="width:10%">宿泊代</th></tr>'+
     rows.map(r => { const dd = r.ds === prev ? "〃" : r.date; prev = r.ds;
-      return '<tr>'+td(dd)+td(r.place)+td(r.members)+td(r.cars)+td(r.count)+td(r.note,'left')+'</tr>'; }).join("")+'</table>';
+      return '<tr>'+td(dd)+td(r.place)+td(r.members)+td(r.cars)+td(r.count)+td(r.note,'left')+td(r.cost ? r.cost.toLocaleString()+"円" : "",'right')+'</tr>'; }).join("")+
+    (function(){ const t = rows.reduce((a, r) => a + (r.cost||0), 0);
+      return t ? '<tr><td colspan="6" style="'+b+'padding:6px 4px;text-align:right;font-weight:bold;">宿泊代の合計</td>'+'<td style="'+b+'padding:6px 4px;text-align:right;font-weight:bold;">'+t.toLocaleString()+'円</td></tr>' : ''; })()+'</table>';
 }
 function renderKikai(){
   document.getElementById("kikaiYm").textContent = kkY+"年"+(kkM+1)+"月";
@@ -2450,8 +2453,10 @@ function exportKikai(){
   const rows = kikaiRows();
   if (!rows.length){ toast("この月の機械移動はありません"); return; }
   let prev = "";   /* 版 12/26-1：CSVをやめて本物のExcelに（列の幅・折り返し・罫線つき。崩れない） */
-  const body = rows.map(r => { const dd = r.ds === prev ? "〃" : r.date; prev = r.ds; return [dd, r.place, r.members, r.cars, Number(r.count) || r.count, r.note]; });
-  const fn = xlsxSave("機械作業_"+kkY+"."+pad(kkM+1), "機械作業 "+kkY+"."+pad(kkM+1), "御願いします。", ["日付","場所","メンバー","車","人数","内容"], body, [10, 20, 24, 22, 6, 46]);
+  const body = rows.map(r => { const dd = r.ds === prev ? "〃" : r.date; prev = r.ds; return [dd, r.place, r.members, r.cars, Number(r.count) || r.count, r.note, r.cost ? { yen:r.cost } : ""]; });
+  const tot = rows.reduce((a, r) => a + (r.cost||0), 0);
+  if (tot) body.push(["", "", "", "", "", "宿泊代の合計", { yen:tot, b:1 }]);   /* 版 12/26-2：宿泊代の列と合計 */
+  const fn = xlsxSave("機械作業_"+kkY+"."+pad(kkM+1), "機械作業 "+kkY+"."+pad(kkM+1), "御願いします。", ["日付","場所","メンバー","車","人数","内容","宿泊代"], body, [10, 18, 22, 20, 6, 42, 12]);
   toast("📥 "+fn+" を保存しました");
 }
 
@@ -2461,7 +2466,8 @@ function exportKikai(){
 function xlsxSave(fname, title, sub, head, rows, widths){
   const X = s => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"");
   const col = i => { let s = ""; i++; while (i){ const m = (i-1)%26; s = String.fromCharCode(65+m)+s; i = Math.floor((i-1)/26); } return s; };
-  const cell = (r, c, v, st) => (typeof v === "number" && isFinite(v))
+  const cell = (r, c, v, st) => (v && typeof v === "object" && "yen" in v) ? '<c r="'+col(c)+r+'" s="'+(v.b ? 7 : 6)+'"><v>'+(Number(v.yen)||0)+'</v></c>'
+    : (typeof v === "number" && isFinite(v))
     ? '<c r="'+col(c)+r+'" s="'+st+'"><v>'+v+'</v></c>'
     : '<c r="'+col(c)+r+'" s="'+st+'" t="inlineStr"><is><t xml:space="preserve">'+X(v)+'</t></is></c>';
   const n = head.length, all = [];
@@ -2472,22 +2478,24 @@ function xlsxSave(fname, title, sub, head, rows, widths){
   all.push('<row r="'+r+'">'+head.map((h,i) => cell(r,i,h,3)).join("")+'</row>'); r++;
   rows.forEach(row => { all.push('<row r="'+r+'">'+row.map((v,i) => cell(r,i,v,typeof v === "number" ? 5 : 4)).join("")+'</row>'); r++; });
   const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
-    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="'+hr+'" topLeftCell="A'+(hr+1)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+
+    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="'+hr+'" topLeftCell="A'+(hr+1)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+
     '<cols>'+head.map((h,i) => '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(widths[i]||12)+'" customWidth="1"/>').join("")+'</cols>'+
     '<sheetData>'+all.join("")+'</sheetData>'+
     '<mergeCells count="1"><mergeCell ref="A1:'+col(n-1)+'1"/></mergeCells>'+
-    '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>';
+    '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
     '<fonts count="4"><font><sz val="11"/><name val="游ゴシック"/></font><font><b/><sz val="14"/><name val="游ゴシック"/></font><font><sz val="10"/><color rgb="FF666666"/><name val="游ゴシック"/></font><font><b/><sz val="11"/><name val="游ゴシック"/></font></fonts>'+
     '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/><bgColor indexed="64"/></patternFill></fill></fills>'+
     '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders>'+
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
-    '<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'+
+    '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0&quot;円&quot;"/></numFmts>'+'<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'+
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'+
     '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'+
     '<xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'+
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'+
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs>'+
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'+
+    '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'+
+    '<xf numFmtId="164" fontId="3" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs>'+
     '<cellStyles count="1"><cellStyle name="標準" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const sname = X(String(title).replace(/[\\\/\?\*\[\]:]/g," ").slice(0,31) || "Sheet1");
   const files = {
@@ -2862,13 +2870,13 @@ function renderKikaiCal(){
     '<button class="kkBtn" onclick="kkPrintHalves()" title="A3縦2枚に分けて印刷(左＝月〜木・右＝金〜日)。横に並べて貼ると大きなカレンダーになります">🖨 A3縦2枚(貼る用)</button><button class="kkBtn" onclick="kkPdfMonth(\'A3v\')">📄 PDF A3縦2枚</button>'+
         '<button class="kkBtn" onclick="kkExcelMonth(\'A3\')">📥 Excel A3</button><button class="kkBtn" onclick="kkExcelMonth(\'A4\')">📥 Excel A4</button>'+
         '<button class="kkBtn line" onclick="kkShareMonth()">LINEで送る</button></div>'+kkImportBar()+'</details>'+
-      '<div style="font-size:11px;color:#a8a29e;text-align:right;margin-top:6px;">版 12/26-1</div>';
+      '<div style="font-size:11px;color:#a8a29e;text-align:right;margin-top:6px;">版 12/26-2</div>';
     if (kkDay) kkRenderDay();
     return;
   }
   document.getElementById("main").innerHTML =
     '<div class="kkBar"><button class="kkBtn main" onclick="kkOpenForm(null)">＋ 機械作業を追加</button><span class="sp"></span>'+
-    '<span class="lbl" style="color:#a8a29e;cursor:pointer;" title="押すと、1週間より前の電話依頼を読み直します" onclick="refreshPastPhones()">版 12/26-1 🔄</span><span class="lbl">この月を</span>'+
+    '<span class="lbl" style="color:#a8a29e;cursor:pointer;" title="押すと、1週間より前の電話依頼を読み直します" onclick="refreshPastPhones()">版 12/26-2 🔄</span><span class="lbl">この月を</span>'+
     '<button class="kkBtn" onclick="openKikai(monthY, monthM)">📋 月まとめ(一覧表)</button>'+
     '<button class="kkBtn" onclick="kkOpenMulti()">🗓 日を選んでまとめて印刷</button>'+
     '<button class="kkBtn" onclick="kkPrintMonth(\'A3\')">🖨 印刷 A3</button><button class="kkBtn" onclick="kkPrintMonth(\'A4\')" title="A4横1枚。会社名と人数(その日1件だけなら作業内容も)">🖨 印刷 A4</button>'+
